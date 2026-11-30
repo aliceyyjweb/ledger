@@ -221,7 +221,8 @@ const dec=s=>new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g,'')),
 const hhmm=()=>{const d=new Date();return (d.getMonth()+1)+'/'+d.getDate()+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
 function gh(path,opt={},g=GH){return fetch('https://api.github.com/repos/'+encodeURIComponent(g.owner)+'/'+encodeURIComponent(g.repo)+path,{cache:'no-store',...opt,headers:{Authorization:'Bearer '+g.token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',...(opt.body?{'Content-Type':'application/json'}:{})}})}
 async function pull(g=GH){const r=await gh('/contents/data.json?t='+Date.now(),{},g);if(r.status===404)return null;if(!r.ok)throw r;const j=await r.json();return{data:JSON.parse(dec(j.content)),sha:j.sha}}
-function setSY(st,msg){SY.st=st;SY.msg=msg||'';const el=$('#sync');if(el)el.outerHTML=syncLine();}
+function setSY(st,msg){SY.st=st;SY.msg=msg||'';const el=$('#sync');if(el)el.outerHTML=syncLine();const g=$('#ghstat');if(g)g.innerHTML=ghStat();}
+function ghStat(){return{saving:'同步中…',error:'同步失敗：'+esc(SY.msg),conflict:'雲端資料不一致，按「立即同步」處理',ok:'✓ 已同步・'+esc(SY.at)}[SY.st]||(SY.at?'最後同步 '+esc(SY.at):'尚未同步')}
 function syncLine(){
   const t={off:'',idle:'☁ 雲端同步',ok:'☁ 已同步・'+esc(SY.at),saving:'☁ 同步中…',error:'☁ 同步失敗，點這裡重試',conflict:'☁ 雲端資料不一致，點這裡處理'}[SY.st];
   return SY.st==='off'?'<span id="sync"></span>':`<button id="sync" class="syncl ${SY.st}" data-act="syncnow">${t}${SY.msg?'<small>'+esc(SY.msg)+'</small>':''}</button>`;
@@ -243,8 +244,8 @@ async function syncNow(){
   if(!GH.token||busy)return;busy=true;setSY('saving');
   try{
     const rm=await pull();busy=false;
-    if(!rm){return push()}
-    if(rm.sha===GH.sha){if(isDirty())return push();GH.at=SY.at=hhmm();saveGH();setSY('ok');return}
+    if(!rm){return await push()}
+    if(rm.sha===GH.sha){if(isDirty())return await push();GH.at=SY.at=hhmm();saveGH();setSY('ok');return}
     if(isDirty()){conflict(rm);return}
     S=rm.data;GH.sha=rm.sha;GH.at=SY.at=hhmm();saveGH();save(true);setSY('ok');render();
   }catch(e){busy=false;setSY('error',errMsg(e))}
@@ -265,7 +266,7 @@ function ghSection(){
   <label>金鑰（token）<input id="ght" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…"></label>
   <div class="err" id="gherr"></div><button class="btn pri wide" data-act="ghconnect">連接</button></div>`;
   return`<h2>雲端同步</h2><div class="list" style="padding:14px 16px">
-  <div>已連接 <b>${esc(GH.owner)}/${esc(GH.repo)}</b></div><div class="meta">${SY.at?'最後同步 '+esc(SY.at):'尚未同步'}</div>
+  <div>已連接 <b>${esc(GH.owner)}/${esc(GH.repo)}</b></div><div class="meta" id="ghstat">${ghStat()}</div>
   <div class="acts"><button class="btn pri" data-act="syncnow">立即同步</button><button class="btn" data-act="ghoff">在這台裝置中斷連接</button></div></div>`;
 }
 async function ghConnect(){
@@ -537,7 +538,7 @@ const ACT={
     if(!d||!Array.isArray(d.people)||!Array.isArray(d.entries)||!Array.isArray(d.settlements)){toast('備份資料格式不對');return}
     ask('用備份還原？','目前的資料會被備份裡的資料取代。','還原',()=>{const before=snap();S=d;save();render();toast('已還原',()=>{S=JSON.parse(before);save();render()})})},
   ghconnect:ghConnect,
-  syncnow:()=>{if(SY.st==='conflict'&&RM)conflict(RM);else syncNow()},
+  syncnow:()=>{if(SY.st==='conflict'&&RM){conflict(RM);return}Promise.resolve(syncNow()).then(()=>{if(SY.st==='ok')toast('已同步');else if(SY.st==='error')toast('同步失敗')})},
   ghoff:()=>ask('中斷連接？','只會移除這台裝置上的金鑰，雲端資料不會被刪除。之後可以重新貼上金鑰連接。','中斷連接',()=>{GH={owner:GH.owner,repo:GH.repo};saveGH();setSY('off');render()}),
   useremote:()=>{if(!RM)return;S=RM.data;GH.sha=RM.sha;GH.at=SY.at=hhmm();saveGH();save(true);setDirty(false);RM=null;closeSheet();setSY('ok');render();toast('已換成雲端的資料')},
   uselocal:()=>{if(!RM)return;GH.sha=RM.sha;saveGH();RM=null;closeSheet();SY.st='idle';setDirty(true);push().then(render)},
