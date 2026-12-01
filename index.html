@@ -472,7 +472,10 @@ function formHTML(){
     ${F.people.length>1||F.split?`<div class="lab">每個人的金額${F.split?'（自動算好）':''}</div>
     ${F.people.map(id=>`<div class="amtrow"><span>${esc(nm(id))}</span><input data-amt="${esc(id)}" inputmode="decimal" value="${esc(F.amounts[id]??'')}" placeholder="金額" ${F.split?'readonly':''}></div>`).join('')}`:''}
     <div class="sumline" id="sumline"></div>`:'')
-  :`<label>你的那一份${F.cur!=='TWD'?'（'+esc(F.cur)+'）':''}<input data-f="mine" inputmode="decimal" value="${esc(F.mine)}" placeholder="只記你那一份就好"></label><div class="sumline" id="sumline"></div>`}
+  :`<label>金額${F.cur!=='TWD'?'（'+esc(F.cur)+'）':''}<input data-f="ttotal" inputmode="decimal" value="${esc(F.ttotal)}" placeholder="朋友這次付了多少"></label>
+    <div class="row" style="margin-top:14px"><label class="chk"><input type="checkbox" data-f="tsplit" ${F.tsplit?'checked':''}>平分</label></div>
+    ${F.tsplit?`<label>幾個人分（含你）<input data-f="tn" inputmode="numeric" value="${esc(F.tn)}" placeholder="例如 3"></label>`:''}
+    <div class="sumline" id="sumline"></div>`}
   <label>備註（選填）<textarea class="nt" data-f="note" rows="2" placeholder="例如：在信義區那家、他說下週會轉帳">${esc(F.note)}</textarea></label>
   <div class="err" id="err"></div>
   <button class="btn pri wide" data-act="saveentry">儲存</button>
@@ -480,6 +483,7 @@ function formHTML(){
 }
 function drawForm(){$('#sheet').innerHTML=formHTML();sumLine()}
 function calc(){
+  if(F&&F.mode==='them'){const t=num(F.ttotal),n=Math.round(num(F.tn));F.mine=!F.tsplit?F.ttotal:t&&n>0?(F.cur==='TWD'?Math.round(t/n):Math.round(t/n*100)/100):'';return}
   if(!F||F.mode!=='me')return;const t=num(F.total);
   if(F.split){const n=F.people.length+(F.inc?1:0),each=t&&n?(F.cur==='TWD'?Math.round(t/n):Math.round(t/n*100)/100):'';F.people.forEach(id=>F.amounts[id]=each)}
   else if(F.people.length===1)F.amounts[F.people[0]]=F.total;
@@ -488,7 +492,7 @@ function calc(){
 function sumLine(){
   calc();const el=$('#sumline');if(!el)return;const r=rate();
   const fmt=v=>F.cur!=='TWD'?v.toLocaleString()+' '+F.cur+(r?' ≈ '+money(v*r):''):money(v);
-  if(F.mode!=='me'){const t=num(F.mine);el.textContent=t?fmt(t):'';return}
+  if(F.mode!=='me'){const t=num(F.mine);if(F.tsplit){const n=Math.round(num(F.tn));el.textContent=t?`${n} 人平分，你的那一份 ${fmt(t)}`:(num(F.ttotal)?'請填幾個人分':'先填上面的金額');return}el.textContent=t&&F.cur!=='TWD'?fmt(t):'';return}
   const sum=F.people.reduce((a,id)=>a+num(F.amounts[id]),0),t=num(F.total);
   if(F.split){const n=F.people.length+(F.inc?1:0);el.textContent=t?`${n} 人平分，每人 ${fmt(num(F.amounts[F.people[0]]))}`+(F.inc?'（你自己那份不記）':''):'先填上面的金額';return}
   if(F.people.length<2){el.textContent='';return}
@@ -497,8 +501,8 @@ function sumLine(){
 function openForm(e,pre){
   if(e&&e.shares.some(s=>s.sid)){ask('這筆已經結帳','這筆紀錄裡有人已經老闆結帳了，為了讓明細對得上，不能再修改。','知道了',()=>{});return}
   F=e?{id:e.id,date:e.date,item:e.item,mode:e.payer==='me'?'me':'them',payer:e.payer==='me'?'':e.payer,people:e.payer==='me'?e.shares.map(s=>s.pid):[],
-    amounts:Object.fromEntries(e.shares.map(s=>[s.pid,s.amt])),mine:e.payer==='me'?'':e.shares[0].amt,cur:e.cur,rate:e.cur==='TWD'?'':e.rate,total:e.payer==='me'?String(e.shares.reduce((a,s)=>a+s.amt,0)):'',inc:true,split:false,note:e.note||''}
-   :{id:null,date:today(),item:'',mode:'me',payer:pre||'',people:pre?[pre]:[],amounts:{},mine:'',cur:'TWD',rate:'',total:'',inc:true,split:false,note:''};
+    amounts:Object.fromEntries(e.shares.map(s=>[s.pid,s.amt])),mine:e.payer==='me'?'':e.shares[0].amt,cur:e.cur,rate:e.cur==='TWD'?'':e.rate,total:e.payer==='me'?String(e.shares.reduce((a,s)=>a+s.amt,0)):'',inc:true,split:false,tsplit:false,ttotal:e.payer==='me'?'':String(e.shares[0].amt),tn:'2',note:e.note||''}
+   :{id:null,date:today(),item:'',mode:'me',payer:pre||'',people:pre?[pre]:[],amounts:{},mine:'',cur:'TWD',rate:'',total:'',inc:true,split:false,tsplit:false,ttotal:'',tn:'2',note:''};
   openSheet('');drawForm();
 }
 function saveEntry(){
@@ -507,7 +511,7 @@ function saveEntry(){
   if(F.cur!=='TWD'&&r<=0)return err('請填匯率');
   let shares;
   if(F.mode==='me'){calc();if(!F.people.length)return err('請選幫誰付');shares=F.people.map(pid=>({pid,amt:num(F.amounts[pid])})).filter(s=>s.amt>0);if(!shares.length)return err(F.people.length>1&&!F.split?'請填每個人的金額，或勾選平分':'請填金額')}
-  else{if(!F.payer)return err('請選是誰幫你付的');const a=num(F.mine);if(a<=0)return err('請填你的那一份');shares=[{pid:F.payer,amt:a}]}
+  else{if(!F.payer)return err('請選是誰幫你付的');calc();const a=num(F.mine);if(a<=0)return err(F.tsplit?'請填金額和幾個人分':'請填金額');shares=[{pid:F.payer,amt:a}]}
   shares=shares.map(s=>({...s,twd:Math.round(s.amt*r),sid:null}));
   const e={id:F.id||uid(),date:F.date,item:F.item.trim()||'（沒寫品項）',note:(F.note||'').trim(),payer:F.mode==='me'?'me':F.payer,cur:F.cur,rate:r,shares};
   const i=S.entries.findIndex(x=>x.id===e.id);i>=0?S.entries[i]=e:S.entries.push(e);
@@ -566,7 +570,7 @@ document.addEventListener('click',e=>{
 });
 function onField(e){
   const t=e.target;
-  if(t.dataset.f&&F){const k=t.dataset.f;F[k]=t.type==='checkbox'?t.checked:t.value;if((k==='cur'||k==='split'||k==='inc')&&e.type==='change')drawForm();else sumLine()}
+  if(t.dataset.f&&F){const k=t.dataset.f;F[k]=t.type==='checkbox'?t.checked:t.value;if((k==='cur'||k==='split'||k==='inc'||k==='tsplit')&&e.type==='change')drawForm();else sumLine()}
   else if(t.dataset.amt&&F){F.amounts[t.dataset.amt]=t.value;sumLine()}
   else if(t.dataset.v2){V[t.dataset.v2]=t.value;const r=$('#res');if(r)r.innerHTML=results()}
 }
