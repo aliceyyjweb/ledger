@@ -1,5 +1,5 @@
 // 儲值簿 service worker：網頁先抓最新版，沒網路時用快取；GitHub API 一律不快取
-const V = 'ledger-v4';
+const V = 'ledger-v5';
 const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener('activate', e => {
